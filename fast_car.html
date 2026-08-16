@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FAST CAR - Jogo de Corrida</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#111;font-family:Arial,sans-serif;color:white;text-align:center;overflow:hidden}
+  #game{display:block;margin:auto;background:#222;max-width:100vw;max-height:100vh}
+  #ui{position:fixed;top:12px;left:0;right:0;display:flex;justify-content:space-around;
+      font-size:18px;font-weight:bold;pointer-events:none;text-shadow:2px 2px #000}
+  #start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+         background:rgba(0,0,0,.72);flex-direction:column;gap:15px}
+  button{font-size:20px;padding:12px 25px;border:0;border-radius:10px;cursor:pointer;
+         background:#ff3b30;color:white;font-weight:bold}
+  p{margin:5px}
+</style>
+</head>
+<body>
+<canvas id="game" width="480" height="720"></canvas>
+<div id="ui">
+  <span>Pontos: <b id="score">0</b></span>
+  <span>Recorde: <b id="best">0</b></span>
+  <span>Velocidade: <b id="speed">1</b></span>
+</div>
+<div id="start">
+  <h1>🏎️ FAST CAR</h1>
+  <p>Use ← → ou A/D para dirigir</p>
+  <p>Desvie dos carros e faça a maior pontuação!</p>
+  <button id="play">JOGAR</button>
+</div>
+
+<script>
+const canvas=document.getElementById("game"),ctx=canvas.getContext("2d");
+const scoreEl=document.getElementById("score"),bestEl=document.getElementById("best"),speedEl=document.getElementById("speed");
+let keys={}, running=false, score=0, speed=5, spawn=0, obstacles=[], last=0;
+let best=Number(localStorage.getItem("fastcar_best")||0); bestEl.textContent=best;
+
+const road={x:80,w:320};
+const car={x:220,y:610,w:42,h:75,move:7};
+
+document.addEventListener("keydown",e=>{keys[e.key.toLowerCase()]=true});
+document.addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=false});
+
+function reset(){
+  score=0; speed=5; spawn=0; obstacles=[];
+  car.x=road.x+road.w/2-car.w/2;
+  scoreEl.textContent=0; speedEl.textContent=1;
+}
+function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h)}
+function drawRoad(){
+  rect(0,0,canvas.width,canvas.height,"#159447");
+  rect(road.x,0,road.w,canvas.height,"#3b3b3b");
+  rect(road.x-8,0,8,canvas.height,"#eee");
+  rect(road.x+road.w,0,8,canvas.height,"#eee");
+  for(let y=-40;y<canvas.height;y+=80){
+    let off=(performance.now()/6)%80;
+    rect(road.x+road.w/2-4,y+off,8,45,"#ddd");
+  }
+}
+function drawCar(){
+  // corpo
+  rect(car.x,car.y,car.w,car.h,"#e53935");
+  rect(car.x+7,car.y+12,car.w-14,22,"#8fd3ff");
+  rect(car.x+7,car.y+39,car.w-14,20,"#b71c1c");
+  // rodas
+  rect(car.x-5,car.y+10,5,18,"#111"); rect(car.x+car.w,car.y+10,5,18,"#111");
+  rect(car.x-5,car.y+50,5,18,"#111"); rect(car.x+car.w,car.y+50,5,18,"#111");
+}
+function drawObstacle(o){
+  rect(o.x,o.y,o.w,o.h,o.color);
+  rect(o.x+6,o.y+10,o.w-12,18,"#9edcff");
+  rect(o.x+6,o.y+o.h-28,o.w-12,18,"#333");
+}
+function collision(a,b){
+  return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y;
+}
+function spawnObstacle(){
+  const w=42,h=72;
+  const lanes=[road.x+40,road.x+139,road.x+238];
+  const x=lanes[Math.floor(Math.random()*lanes.length)];
+  obstacles.push({x,y:-h,w,h,color:["#1565c0","#f9a825","#8e24aa"][Math.floor(Math.random()*3)]});
+}
+function update(dt){
+  if(keys["arrowleft"]||keys["a"]) car.x-=car.move;
+  if(keys["arrowright"]||keys["d"]) car.x+=car.move;
+  car.x=Math.max(road.x+8,Math.min(road.x+road.w-car.w-8,car.x));
+
+  spawn-=dt;
+  if(spawn<=0){spawnObstacle();spawn=Math.max(350,800-speed*45)}
+  obstacles.forEach(o=>o.y+=speed*dt/16);
+  obstacles=obstacles.filter(o=>{
+    if(o.y>canvas.height){score++; return false}
+    return true;
+  });
+  speed=5+Math.min(9,score/12);
+  scoreEl.textContent=score;
+  speedEl.textContent=Math.floor(speed/2);
+  for(const o of obstacles) if(collision(car,o)){gameOver();break}
+}
+function draw(){
+  drawRoad();
+  obstacles.forEach(drawObstacle);
+  drawCar();
+}
+function loop(t){
+  if(!running)return;
+  const dt=Math.min(32,t-last||16); last=t;
+  update(dt); draw();
+  requestAnimationFrame(loop);
+}
+function start(){
+  reset(); running=true; document.getElementById("start").style.display="none";
+  last=performance.now(); requestAnimationFrame(loop);
+}
+function gameOver(){
+  running=false;
+  if(score>best){best=score;localStorage.setItem("fastcar_best",best);bestEl.textContent=best}
+  document.getElementById("start").innerHTML=
+    `<h1>💥 FIM DE JOGO</h1><p>Pontuação: ${score}</p><p>Recorde: ${best}</p><button id="play">JOGAR NOVAMENTE</button>`;
+  document.getElementById("start").style.display="flex";
+  document.getElementById("play").onclick=start;
+}
+document.getElementById("play").onclick=start;
+draw();
+</script>
+</body>
+</html>
